@@ -1,6 +1,5 @@
 export default {
   async fetch(request, env) {
-    // GitHub Pages からのアクセスを許可する設定（CORS）
     const corsHeaders = {
       "Access-Control-Allow-Origin": "https://gstrikest.github.io",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -41,16 +40,32 @@ export default {
           });
         }
 
+        // スコア保存
         await env.DB.prepare(
           "INSERT INTO scores (lang, nickname, score) VALUES (?, ?, ?)"
         ).bind(lang, nickname, score).run();
+
+        // 自分の順位を計算（自分より高スコアの人数 + 1）
+        const rankRow = await env.DB.prepare(
+          "SELECT COUNT(*) + 1 AS rank FROM scores WHERE lang = ? AND score > ?"
+        ).bind(lang, score).first();
+
+        // その言語の総登録数
+        const totalRow = await env.DB.prepare(
+          "SELECT COUNT(*) AS total FROM scores WHERE lang = ?"
+        ).bind(lang).first();
 
         // 送信後の最新TOP10を返す
         const { results } = await env.DB.prepare(
           "SELECT nickname, score, created_at FROM scores WHERE lang = ? ORDER BY score DESC, id ASC LIMIT 10"
         ).bind(lang).all();
 
-        return new Response(JSON.stringify({ ok: true, ranking: results }), {
+        return new Response(JSON.stringify({
+          ok: true,
+          rank: rankRow ? rankRow.rank : 1,
+          total: totalRow ? totalRow.total : 1,
+          ranking: results
+        }), {
           headers: corsHeaders,
         });
       } catch (e) {
